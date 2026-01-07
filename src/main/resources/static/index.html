@@ -1,0 +1,22 @@
+<html>
+<body>
+<h2>Vending Dashboard</h2>
+
+<input id="sel" placeholder="Selection Number">
+<input id="amt" placeholder="Amount" value="100">
+<button onclick="startVend()">VEND</button>
+
+<p id="msg"></p>
+
+<script>
+    function startVend() {
+      const s = document.getElementById("sel").value;
+      const a = document.getElementById("amt").value;
+
+      fetch(`/api/v1/vend/${s}/${a}`)
+        .then(r => r.text())
+        .then(t => document.getElementById("msg").innerText = t);
+    }
+</script>
+</body>
+</html>
