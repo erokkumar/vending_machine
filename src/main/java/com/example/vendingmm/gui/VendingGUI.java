@@ -171,6 +171,7 @@ public class VendingGUI extends JFrame {
 
           ChannelExec channel = (ChannelExec) session.openChannel("exec");
           channel.setCommand(command);
+          channel.setInputStream(null);
 
           InputStream in = channel.getInputStream();
           channel.connect();
