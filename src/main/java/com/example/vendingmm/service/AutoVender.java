@@ -4,8 +4,12 @@ import com.fazecast.jSerialComm.SerialPort;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Arrays;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class AutoVender {
+
+    private static final Logger logger = LoggerFactory.getLogger(AutoVender.class);
 
     private SerialPort port;
     private OutputStream out;
@@ -34,16 +38,14 @@ public class AutoVender {
             if (port.openPort()) {
                 in = port.getInputStream();
                 out = port.getOutputStream();
-                // Set logging level to debug for jSerialComm if needed
-                // com.fazecast.jSerialComm.SerialPort.setDebugMode(true);
-                System.out.println("✅ Serial Port Opened: " + portName);
+                logger.info("✅ Serial Port Opened: {}", portName);
                 return true;
             } else {
-                System.out.println("❌ Failed to open serial port. Check if port is correct or in use.");
+                logger.error("❌ Failed to open serial port. Check if port is correct or in use.");
                 return false;
             }
         } catch (Exception e) {
-            System.out.println("❌ Error opening port: " + e.getMessage());
+            logger.error("❌ Error opening port: {}", e.getMessage());
             return false;
         }
     }
@@ -72,7 +74,7 @@ public class AutoVender {
 
         out.write(packet);
         out.flush();
-        System.out.println("📤 Sent: " + bytesToHex(packet));
+        logger.info("📤 Sent: {}", bytesToHex(packet));
 
         packNo = (packNo % 255) + 1; // Increment packet sequence number (1-255)
     }
@@ -83,7 +85,7 @@ public class AutoVender {
         byte[] ack = { (byte) 0xFA, (byte) 0xFB, 0x42, 0x00, 0x43 };
         out.write(ack);
         out.flush();
-        System.out.println("📤 ACK Sent (0x42)");
+        logger.info("📤 ACK Sent (0x42)");
     }
 
     // ========== WAIT FOR VMC ACK/READY ==========
@@ -96,24 +98,24 @@ public class AutoVender {
 
         if (len > 0) {
             byte[] response = Arrays.copyOf(buffer, len);
-            System.out.println("📥 VMC Response after " + stepName + ": " + bytesToHex(response));
+            logger.info("📥 VMC Response after {}: {}", stepName, bytesToHex(response));
 
             // Check response for ACK (0x42) or POLL (0x41)
             for (int i = 0; i < response.length - 2; i++) {
                 if (response[i] == (byte) 0xFA && response[i + 1] == (byte) 0xFB) {
                     byte command = response[i + 2];
                     if (command == 0x42) {
-                        System.out.println("✅ VMC Acknowledged command.");
+                        logger.info("✅ VMC Acknowledged command.");
                         return true;
                     } else if (command == 0x41) {
-                        System.out.println("📩 VMC sent POLL (0x41). Responding with ACK.");
+                        logger.info("📩 VMC sent POLL (0x41). Responding with ACK.");
                         sendAck();
                         // Continue loop to see if there is another packet (e.g., status)
                     } else {
                         // If it's another status command (like 0x21, 0x23), ACK it but continue waiting
                         // for OUR ACK.
-                        System.out.println("⚠ VMC sent unsolicited command 0x" + String.format("%02X", command)
-                                + ". Responding with ACK.");
+                        logger.warn("⚠ VMC sent unsolicited command 0x{}. Responding with ACK.",
+                                String.format("%02X", command));
                         sendAck();
                     }
                 }
@@ -130,7 +132,7 @@ public class AutoVender {
         // NOTE: The protocol document suggests 0x71 is for 'System Data Import'.
         // Please confirm with your VMC manufacturer that 0x71 is the correct "Clear
         // Jam" command.
-        System.out.println("--- Attempting Jam Clear Command (0x71) ---");
+        logger.info("--- Attempting Jam Clear Command (0x71) ---");
         byte[] cmd = {
                 0x32, 0x01, 0x00,
                 (byte) ((selectionNumber >> 8) & 0xFF), // Selection Number High Byte
@@ -138,7 +140,7 @@ public class AutoVender {
         };
         sendCommand((byte) 0x71, cmd);
         Thread.sleep(500);
-        System.out.println("🔧 Jam Clear Command Sent for Selection: " + selectionNumber);
+        logger.info("🔧 Jam Clear Command Sent for Selection: {}", selectionNumber);
     }
 
     // ========== VEND SEQUENCE (0x27, 0x03, 0x06) ==========
@@ -153,7 +155,7 @@ public class AutoVender {
                 (byte) ((amount >> 8) & 0xFF),
                 (byte) (amount & 0xFF)
         };
-        System.out.println("\n[1/3] Sending Money (0x27) for " + amount);
+        logger.info("\n[1/3] Sending Money (0x27) for {}", amount);
         sendCommand((byte) 0x27, moneyData);
         // Wait for ACK from VMC
         waitForVmcReady("Send Money");
@@ -163,7 +165,7 @@ public class AutoVender {
                 (byte) ((selectionNumber >> 8) & 0xFF),
                 (byte) (selectionNumber & 0xFF)
         };
-        System.out.println("\n[2/3] Sending Selection (0x03) for " + selectionNumber);
+        logger.info("\n[2/3] Sending Selection (0x03) for {}", selectionNumber);
         sendCommand((byte) 0x03, sel);
         // Wait for ACK from VMC
         waitForVmcReady("Send Selection");
@@ -176,37 +178,37 @@ public class AutoVender {
                 (byte) ((selectionNumber >> 8) & 0xFF),
                 (byte) (selectionNumber & 0xFF)
         };
-        System.out.println("\n[3/3] Sending Drive/Dispatch (0x06)");
+        logger.info("\n[3/3] Sending Drive/Dispatch (0x06)");
         sendCommand((byte) 0x06, drive);
 
-        System.out.println("🚚 Dispatch Command Sent. Waiting for VMC Status (0x02)...");
+        logger.info("🚚 Dispatch Command Sent. Waiting for VMC Status (0x02)...");
     }
 
     // ========== VEND PROCESS ==========
     public void vendSelectionOnce(int selectionNumber, int amount) throws Exception {
 
         byte[] buffer = new byte[1024];
-        System.out.println("\n====================================");
-        System.out.println("Starting Vend Process: Sel=" + selectionNumber + ", Amt=" + amount);
-        System.out.println("====================================");
-        System.out.println("⏳ Waiting for initial POLL...");
+        logger.info("\n====================================");
+        logger.info("Starting Vend Process: Sel={}, Amt={}", selectionNumber, amount);
+        logger.info("====================================");
+        logger.info("⏳ Waiting for initial POLL...");
 
         // Wait for the initial POLL (0x41) from VMC
         int len = in.read(buffer);
 
         if (len <= 0) {
-            System.out.println("❌ No initial POLL Received or port read timed out (3000ms). Check VMC state.");
+            logger.error("❌ No initial POLL Received or port read timed out (3000ms). Check VMC state.");
             return;
         }
 
         byte[] initialData = Arrays.copyOf(buffer, len);
-        System.out.println("📥 VMC Response (Initial): " + bytesToHex(initialData));
+        logger.info("📥 VMC Response (Initial): {}", bytesToHex(initialData));
 
         boolean pollFound = false;
         // Check for the POLL command (0x41)
         for (int i = 0; i < initialData.length - 2; i++) {
             if (initialData[i] == (byte) 0xFA && initialData[i + 1] == (byte) 0xFB && initialData[i + 2] == 0x41) {
-                System.out.println("📩 POLL Received. Sending ACK (0x42).");
+                logger.info("📩 POLL Received. Sending ACK (0x42).");
                 pollFound = true;
                 break;
             }
@@ -227,7 +229,7 @@ public class AutoVender {
                 len = in.read(buffer);
                 if (len > 0) {
                     byte[] response = Arrays.copyOf(buffer, len);
-                    System.out.println("📥 VMC Status Response (0x02): " + bytesToHex(response));
+                    logger.info("📥 VMC Status Response (0x02): {}", bytesToHex(response));
 
                     for (int i = 0; i < response.length - 3; i++) {
                         // Check for Start bytes, Command 0x02 (Status Report), and Length 0x04
@@ -241,23 +243,22 @@ public class AutoVender {
 
                             switch (status) {
                                 case 0x02:
-                                    System.out.println("✅ Product Dispensed Successfully!");
+                                    logger.info("✅ Product Dispensed Successfully!");
                                     success = true;
                                     break;
                                 case 0x03:
-                                    System.out.println("❌ Out of Stock. Ending vend attempt.");
+                                    logger.warn("❌ Out of Stock. Ending vend attempt.");
                                     return;
                                 case 0x04:
-                                    System.out.println("⚠ Jam Detected — Attempting to clear...");
+                                    logger.warn("⚠ Jam Detected — Attempting to clear...");
                                     sendClearJammedCommand(selectionNumber);
                                     // Loop will continue to retry if not successful after clear
                                     break;
                                 case 0x05:
-                                    System.out.println(
-                                            "⚠ Drop Sensor Timeout. Product failed to drop. Ending vend attempt.");
+                                    logger.error("⚠ Drop Sensor Timeout. Product failed to drop. Ending vend attempt.");
                                     return;
                                 default:
-                                    System.out.println("❓ Unknown Status: 0x" + String.format("%02X", status));
+                                    logger.warn("❓ Unknown Status: 0x{}", String.format("%02X", status));
                             }
 
                             sendAck(); // Acknowledge the VMC Status Report
@@ -265,20 +266,20 @@ public class AutoVender {
                         }
                     }
                 } else {
-                    System.out.println("❌ No status received after dispatch command.");
+                    logger.warn("❌ No status received after dispatch command.");
                 }
 
                 retry++;
             } while (!success && retry < 3); // IMPROVED: Retry up to 3 times for better reliability
 
             if (success) {
-                System.out.println("🎉 Vend process complete.");
+                logger.info("🎉 Vend process complete.");
             } else {
-                System.out.println("🛑 Vend failed after " + retry + " attempts.");
+                logger.error("🛑 Vend failed after {} attempts.", retry);
             }
 
         } else {
-            System.out.println("⚠ Unexpected Data or Timeout — Not POLL Packet received. Cannot start vend.");
+            logger.error("⚠ Unexpected Data or Timeout — Not POLL Packet received. Cannot start vend.");
         }
     }
 
@@ -289,10 +290,10 @@ public class AutoVender {
                 in.close();
                 out.close();
                 port.closePort();
-                System.out.println("\n🔌 Port Closed");
+                logger.info("\n🔌 Port Closed");
             }
         } catch (Exception e) {
-            System.out.println("❌ Error Closing Port: " + e.getMessage());
+            logger.error("❌ Error Closing Port: {}", e.getMessage());
         }
     }
 }

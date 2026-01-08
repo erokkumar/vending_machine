@@ -3,27 +3,22 @@ package com.example.vendingmm;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+import java.util.Arrays;
+import java.util.Map;
+
 @SpringBootApplication
 public class VendingmmApplication {
 
 	public static void main(String[] args) {
-		// Launch Spring Boot Server (for Pi deployment)
-		if (args.length > 0 && args[0].equals("--server")) {
-			SpringApplication.run(VendingmmApplication.class, args);
-		}
-		// Launch GUI (for local control)
-		else {
-			// Start GUI
-			javax.swing.SwingUtilities.invokeLater(() -> {
-				try {
-					javax.swing.UIManager.setLookAndFeel(
-							javax.swing.UIManager.getSystemLookAndFeelClassName());
-				} catch (Exception e) {
-					e.printStackTrace();
-				}
-				new com.example.vendingmm.gui.VendingGUI().setVisible(true);
-			});
-		}
-	}
 
+		SpringApplication app = new SpringApplication(VendingmmApplication.class);
+
+		// 🔥 Always SERVER MODE
+		app.setDefaultProperties(Map.of(
+				"vending.mode", "server"));
+
+		System.out.println("🚀 Starting Vending Machine SERVER (Web + API)");
+
+		app.run(args);
+	}
 }

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Vending Machine Panel</title>
+    <link rel="stylesheet" href="/css/vending.css">
+</head>
+
+<body>
+
+    <div class="container">
+        <h1>🥤 Vending Machine Panel</h1>
+
+        <div class="top-bar">
+            <label>💵 Amount (paise):</label>
+            <input type="number" id="amount" value="500" min="0">
+        </div>
+
+        <div class="grid" id="coilGrid">
+            <!-- Buttons injected by JS -->
+        </div>
+
+        <div class="status" id="status">
+            Status: Ready
+        </div>
+
+        <div class="log-console" id="logConsole">
+            <div class="log-entry">System Ready...</div>
+        </div>
+    </div>
+
+    <script src="/js/vending.js"></script>
+</body>
+
+</html>
